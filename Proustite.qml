@@ -34,7 +34,7 @@ Singleton {
     readonly property color okGreen: "#7dc98c"
     readonly property color warnAmber: "#e0a026"
 
-    readonly property string fontFamily: "Noto Sans"
+    readonly property string fontFamily: "Roboto Flex"
     readonly property string monoFamily: "monospace"
     readonly property int fontSize: 13
 }
