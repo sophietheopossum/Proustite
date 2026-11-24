@@ -1,0 +1,16 @@
+[package]
+name = "proustite"
+version = "0.1.0"
+edition = "2024"
+description = "Proustite, MinkaDE's palette, for the AntiWebUI apps"
+
+# The tokens are read from Proustite.qml when this builds (build.rs), so the
+# QML singleton stays the one place a colour is written while QML apps still
+# use it.
+[lib]
+path = "src/lib.rs"
+doctest = false
+
+[dependencies]
+anti-webui = { path = "../AntiWebUI/src/anti-webui", default-features = false }
+anti-webui-md3e = { path = "../AntiWebUI/src/anti-webui-md3e" }
