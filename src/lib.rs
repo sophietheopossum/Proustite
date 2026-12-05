@@ -146,9 +146,41 @@ pub fn mono_text(source: impl IntoTextSource, size: f32, hex: u32) -> Text {
         .text_color(color(hex))
 }
 
+/// The session dot is a disc this many pixels across (MinkaConf's
+/// shell.qml:142-144).
+const SESSION_DOT: f32 = 7.0;
+/// How the session dot changes colour: over 200 ms at a steady rate, as a
+/// QML `ColorAnimation` with no easing named does (MinkaConf's
+/// shell.qml:147-149).
+const SESSION_DOT_MOTION: Transition = Transition::ms(200).linear();
+
+/// The session dot, which MinkaShell's bar and MinkaConf's column both show:
+/// a disc 7 across, `redDim` while `connected` says the compositor's socket
+/// is connected and `red` while it is not. `connected` is tracked, so the dot
+/// follows it, and its colour takes 200 ms to change. Nothing else of it
+/// moves, and it keeps its size in a row that has no room to spare
+/// (`flex_none`). Where it stands and what is written beside it are the
+/// app's.
+pub fn session_dot(connected: impl Fn() -> bool + 'static) -> Div {
+    div()
+        .w(SESSION_DOT)
+        .h(SESSION_DOT)
+        .flex_none()
+        .rounded(SESSION_DOT / 2.0)
+        .transition_of([Prop::Background], SESSION_DOT_MOTION)
+        .dyn_style(move |s| s.bg(color(if connected() { RED_DIM } else { RED })))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use anti_webui::core::Ui;
+    use anti_webui::core::event::WindowEvent;
+    use anti_webui::core::geometry::{RectI, Scale, SizeI};
+    use anti_webui::core::scene::{Primitive, Quad};
+    use std::cell::Cell;
+    use std::rc::Rc;
+    use std::time::{Duration, Instant};
 
     /// WCAG 2's contrast ratio of two opaque colours.
     fn contrast(a: Color, b: Color) -> f32 {
@@ -225,5 +257,87 @@ mod tests {
         for (i, part) in parts.into_iter().enumerate() {
             assert!(!purple.contains(&rgb(part)), "{i}");
         }
+    }
+
+    /// The session dot at the end of a row 20 wide, after a box that would
+    /// like 40 of it, on a `Ui` with no window and no GPU, and what the dot
+    /// follows.
+    fn dot_in_a_row_too_narrow() -> (Ui, Signal<bool>) {
+        let made: Rc<Cell<Option<Signal<bool>>>> = Rc::default();
+        let out = made.clone();
+        let mut ui = Ui::new(move || {
+            let connected = signal(false);
+            out.set(Some(connected));
+            div()
+                .w(20.0)
+                .flex()
+                .flex_row()
+                .child(div().w(40.0).h(7.0))
+                .child(session_dot(move || connected.get()))
+        });
+        ui.handle_event(WindowEvent::Resized {
+            size: SizeI::new(200, 100),
+            scale: Scale::ONE,
+        });
+        ui.update();
+        ui.animate(Instant::now());
+        ui.update();
+        (ui, made.get().expect("the root ran"))
+    }
+
+    /// The dot in a frame at `now`: the one box that is filled.
+    fn dot_at(ui: &mut Ui, now: Instant) -> Quad {
+        ui.animate(now);
+        ui.update();
+        let scene = ui.paint(now);
+        let filled: Vec<Quad> = scene
+            .primitives
+            .iter()
+            .filter_map(|p| match p {
+                Primitive::Quad(q) if q.background.a > 0.0 => Some(q.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(filled.len(), 1, "{filled:?}");
+        filled[0].clone()
+    }
+
+    #[test]
+    fn the_session_dot_is_a_disc_of_7_whose_colour_follows_the_connection_in_200_ms() {
+        let (mut ui, connected) = dot_in_a_row_too_narrow();
+        let off = dot_at(&mut ui, Instant::now());
+        assert_eq!(off.background, color(RED).snapped());
+        assert_eq!(off.radii, [3.5; 4]);
+        // The box before it gave up its room and the dot none of its own:
+        // 13 and 7 in the row's 20.
+        assert_eq!(off.rect, RectI::new(13, 0, 7, 7));
+
+        // The toolkit starts a change at the time it reads itself, which is
+        // between these two.
+        let before = Instant::now();
+        connected.set(true);
+        ui.update();
+        let after = Instant::now();
+        assert_eq!(dot_at(&mut ui, before).background, color(RED).snapped());
+        if after.duration_since(before) <= Duration::from_millis(3) {
+            // Half of the 200 ms in, it is half way between the two colours,
+            // as a change at a steady rate has it. The toolkit's own easing
+            // would have it four fifths of the way.
+            let half = dot_at(&mut ui, after + Duration::from_millis(100)).background;
+            let middle = color(RED).mix(color(RED_DIM), 0.5);
+            for (got, want) in [(half.r, middle.r), (half.g, middle.g), (half.b, middle.b)] {
+                assert!((got - want).abs() < 0.02, "{half:?} and not {middle:?}");
+            }
+        }
+        let on = dot_at(&mut ui, after + Duration::from_millis(200));
+        assert_eq!(on.background, color(RED_DIM).snapped());
+        // Only the colour moved.
+        assert_eq!((on.rect, on.radii), (off.rect, off.radii));
+
+        // And back when the socket goes.
+        connected.set(false);
+        ui.update();
+        let gone = dot_at(&mut ui, Instant::now() + Duration::from_millis(250));
+        assert_eq!(gone.background, color(RED).snapped());
     }
 }
