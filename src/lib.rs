@@ -4,7 +4,7 @@
 //! stay in each app's `theme.rs`, as they stay in each QML app's facade.
 
 use anti_webui::prelude::*;
-use anti_webui_md3e::{ColorScheme, set_color_scheme};
+use anti_webui_md3e::{ColorScheme, Density, set_color_scheme, set_density};
 
 include!(concat!(env!("OUT_DIR"), "/tokens.rs"));
 
@@ -132,6 +132,14 @@ pub fn install() {
     set_theme(widget_theme());
 }
 
+/// The md3e components in their compact sizes, then both widget sets in
+/// Proustite ([`install`]). The density belongs to the thread, as the
+/// colours do. Call before the first view.
+pub fn install_compact() {
+    set_density(Density::Compact);
+    install();
+}
+
 pub fn ui_text(source: impl IntoTextSource, size: f32, hex: u32) -> Text {
     text(source)
         .font_family(FONT_FAMILY)
@@ -257,6 +265,17 @@ mod tests {
         for (i, part) in parts.into_iter().enumerate() {
             assert!(!purple.contains(&rgb(part)), "{i}");
         }
+    }
+
+    #[test]
+    fn install_compact_puts_proustite_and_the_compact_sizes_on_the_thread() {
+        set_density(Density::Standard);
+        set_color_scheme(ColorScheme::light());
+        set_theme(Theme::light());
+        install_compact();
+        assert_eq!(anti_webui_md3e::density(), Density::Compact);
+        assert_eq!(anti_webui_md3e::color_scheme(), scheme());
+        assert_eq!(theme(), widget_theme());
     }
 
     /// The session dot at the end of a row 20 wide, after a box that would
