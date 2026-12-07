@@ -27,8 +27,8 @@ pub fn scrollbar_fg() -> Color {
 }
 
 /// Proustite's tokens in Material's color roles: what the md3e components
-/// draw with. The roles Proustite has no token for (the error ones and the
-/// scrim) are the ones Material grows from Proustite's red.
+/// draw with. The one role Proustite has no token for, the scrim, is the
+/// one Material grows from Proustite's red.
 ///
 /// Red, and no purple, marks what is chosen (Sophie's pick, 28/11/2026).
 /// What is on or active is RED: a switch's track (`primary`, with a GROUND
@@ -45,6 +45,14 @@ pub fn scrollbar_fg() -> Color {
 /// outlined toggle in `inverse_surface` (TEXT), so a choice is a tonal
 /// toggle. A vibrant menu is all `tertiary_container`, RED, with its chosen
 /// item in `tertiary` (WARN_AMBER).
+///
+/// Errors are WARN_AMBER, in every app (her pick, 7/12/2026), so RED marks
+/// only what is chosen. `error` is WARN_AMBER, with GROUND on it
+/// (`on_error`, 8.81:1): a text field that complains draws its outline,
+/// label, caret and words in it, as does a checkbox in error, and a badge
+/// is filled with it. `error_container` is GROUND mixed 30% towards
+/// WARN_AMBER (#4a3512), as the dim of the error, with TEXT on it
+/// (`on_error_container`, 9.36:1); no md3e component draws with those two.
 pub fn scheme() -> ColorScheme {
     ColorScheme {
         primary: color(RED),
@@ -59,6 +67,10 @@ pub fn scheme() -> ColorScheme {
         on_tertiary: color(GROUND),
         tertiary_container: color(RED),
         on_tertiary_container: color(GROUND),
+        error: color(WARN_AMBER),
+        on_error: color(GROUND),
+        error_container: color(GROUND).mix(color(WARN_AMBER), 0.3),
+        on_error_container: color(TEXT),
         selected_container: color(RED),
         on_selected_container: color(GROUND),
         focus_indicator: color(TEXT),
@@ -238,6 +250,30 @@ mod tests {
             assert!(ratio >= 4.5, "{part}: {ratio:.2}");
         }
         assert!((contrast(t.on_accent, t.accent_pressed) - 5.70).abs() < 0.01);
+    }
+
+    /// Errors are amber and never red, and what is said on them reads.
+    #[test]
+    fn errors_are_amber_with_readable_text_on_them() {
+        let c = scheme();
+        assert_eq!(c.error, color(WARN_AMBER));
+        assert_eq!(c.error_container.snapped(), color(0x4a3512));
+        for (part, text, fill, ratio) in [
+            ("error", c.on_error, c.error, 8.81),
+            (
+                "error container",
+                c.on_error_container,
+                c.error_container,
+                9.36,
+            ),
+        ] {
+            let found = contrast(text, fill);
+            assert!((found - ratio).abs() < 0.01, "{part}: {found:.2}");
+        }
+        let rgb = |c: Color| c.with_alpha(1.0).snapped();
+        for part in [c.error, c.on_error, c.error_container, c.on_error_container] {
+            assert!(![rgb(color(RED)), rgb(color(RED_DIM))].contains(&rgb(part)));
+        }
     }
 
     /// Red marks what is chosen; purple stays for what only informs.
